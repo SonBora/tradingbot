@@ -1,0 +1,1836 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XAU/USD Institutional Paper Terminal — TradingView</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            void: '#0b0e14',
+            panel: '#121722',
+            elevated: '#182030',
+            line: '#232d42',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0b0e14;
+      color: #e6edf7;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0e14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #232d42;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #33415d;
+    }
+
+    .telemetry-canvas {
+      width: 100%;
+      height: 112px;
+      display: block;
+    }
+  </style>
+</head>
+<body class="bg-void text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <div id="app" class="min-h-screen flex flex-col">
+    <!-- 1. TOP BAR -->
+    <header class="sticky top-0 z-30 bg-panel/95 backdrop-blur border-b border-line px-3 sm:px-5 py-2.5">
+      <div class="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-3">
+        <!-- Left: Symbol selector, PAPER ONLY badge, Bid/Ask/Spread & Session Range -->
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-4">
+          <div class="flex items-center gap-2 bg-elevated border border-line rounded-xl px-2.5 py-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <label for="symbolSelect" class="sr-only">Select Trading Instrument</label>
+            <select
+              id="symbolSelect"
+              class="bg-transparent text-sm font-mono font-bold text-white focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="OANDA:XAUUSD" class="bg-panel text-white">XAU/USD</option>
+              <option value="FX:EURUSD" class="bg-panel text-white">EUR/USD</option>
+              <option value="BINANCE:BTCUSDT" class="bg-panel text-white">BTC/USDT</option>
+              <option value="FX:GBPUSD" class="bg-panel text-white">GBP/USD</option>
+            </select>
+          </div>
+
+          <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold tracking-wider uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            PAPER ONLY
+          </span>
+
+          <!-- 15m Signal Upload Countdown Pill -->
+          <div class="flex items-center gap-2 bg-elevated border border-sky-500/30 rounded-xl px-2.5 py-1 text-xs font-mono tabular-nums">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            <span class="text-slate-400">15M UPLOAD:</span>
+            <span id="nextUploadCountdown" class="text-sky-300 font-bold">15:00</span>
+          </div>
+
+          <!-- Telegram Bot Status Pill -->
+          <div class="flex items-center gap-1.5 bg-elevated border border-emerald-500/30 rounded-xl px-2.5 py-1 text-xs font-mono">
+            <span id="tgStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="tgStatusLabel" class="text-emerald-300 font-semibold">TG: GOLD READY</span>
+          </div>
+
+          <!-- Live Quote Telemetry -->
+          <div class="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-mono tabular-nums">
+            <div class="flex flex-col">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">BID</span>
+              <span id="topBid" class="text-emerald-400 font-semibold text-sm">3791.55</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">ASK</span>
+              <span id="topAsk" class="text-rose-400 font-semibold text-sm">3791.80</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">SPREAD</span>
+              <span id="topSpread" class="text-amber-300 font-semibold text-sm">25 pts</span>
+            </div>
+            <div class="hidden md:flex flex-col pl-2 border-l border-line">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">SESSION RANGE</span>
+              <span id="topSessionRange" class="text-slate-200 font-medium text-xs mt-0.5">3755.30 – 3823.14</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Feed Status, Pause Feed Toggle, Feed & Alerts Drawer Toggle -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <div id="feedStatusBadge" class="hidden sm:flex items-center gap-2 bg-elevated/90 border border-emerald-500/30 rounded-xl px-3 py-1.5 text-xs font-mono">
+            <span id="feedDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="feedLabel" class="text-emerald-300 font-semibold">SIMULATED_INSTITUTIONAL</span>
+            <span id="feedClock" class="text-slate-400 tabular-nums">20:06:14</span>
+          </div>
+
+          <button
+            id="pauseFeedBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-medium bg-elevated hover:bg-slate-700/70 text-slate-200 border border-line transition cursor-pointer"
+          >
+            Pause Feed
+          </button>
+
+          <button
+            id="alertsToggleBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition cursor-pointer flex items-center gap-1.5"
+          >
+            <span>Feed &amp; Alerts</span>
+            <span id="alertCountBadge" class="px-1.5 py-0.2 rounded-md bg-amber-400/20 text-amber-200 font-mono text-[11px]">2</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Collapsible Feed & Alerts Drawer (15m Upload + Touch Entry + Telegram Bot Config) -->
+    <div id="alertsDrawer" class="hidden bg-panel border-b border-line px-4 sm:px-6 py-3.5">
+      <div class="max-w-[1920px] mx-auto flex flex-col gap-3">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2 text-xs font-mono text-amber-300">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span>AUTO-SEND EVERY 15M OR ON TOUCH ENTRY · TELEGRAM BOT ACTIVE</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+              <input id="autoUpload15mToggle" type="checkbox" checked class="accent-amber-400 rounded" />
+              <span>Auto-Send 15m</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-sky-300 cursor-pointer">
+              <input id="touchEntryToggle" type="checkbox" checked class="accent-sky-400 rounded" />
+              <span>Send on Touch Entry</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-emerald-300 cursor-pointer">
+              <input id="telegramEnabledToggle" type="checkbox" checked class="accent-emerald-400 rounded" />
+              <span>Telegram Bot</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+              <input id="goldOnlyTelegramToggle" type="checkbox" checked class="accent-amber-400 rounded" />
+              <span>Gold (XAU/USD) Only</span>
+            </label>
+            <button
+              id="testTelegramBtn"
+              type="button"
+              class="px-2.5 py-1 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 font-semibold transition cursor-pointer"
+            >
+              Test Telegram
+            </button>
+            <button
+              id="manualUpload15mBtn"
+              type="button"
+              class="px-2.5 py-1 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-500/40 font-semibold transition cursor-pointer"
+            >
+              Send Now
+            </button>
+          </div>
+        </div>
+
+        <!-- Telegram Token, Chat ID & Optional Webhook Row -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs font-mono">
+          <div>
+            <label for="telegramTokenInput" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+              Telegram Bot Token (TELEGRAM_TOKEN)
+            </label>
+            <input
+              id="telegramTokenInput"
+              type="password"
+              value="8745270035:AAFbOP83ySwLtLChJbtXE36QHjavUR-hySY"
+              placeholder="123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
+              class="w-full bg-void border border-line focus:border-emerald-400 rounded-xl px-2.5 py-1.5 text-slate-100 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label for="telegramChatIdInput" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+              Telegram Chat ID (TELEGRAM_CHAT_ID)
+            </label>
+            <input
+              id="telegramChatIdInput"
+              type="text"
+              value="1031129158"
+              placeholder="1031129158 or -1001234567890"
+              class="w-full bg-void border border-line focus:border-emerald-400 rounded-xl px-2.5 py-1.5 text-slate-100 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label for="webhookUrlInput" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+              Optional POST Webhook URL
+            </label>
+            <input
+              id="webhookUrlInput"
+              type="url"
+              placeholder="https://your-server.com/api/signals"
+              class="w-full bg-void border border-line focus:border-amber-400 rounded-xl px-2.5 py-1.5 text-slate-100 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div id="alertFeedList" class="flex flex-wrap items-center gap-2 text-xs">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. TIMEFRAME SELECTOR & INDICATOR TOGGLES STRIP -->
+    <section class="bg-void border-b border-line px-3 sm:px-5 py-2">
+      <div class="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-2.5">
+        <div id="timeframeGroup" class="flex items-center gap-1 bg-panel p-1 rounded-xl border border-line overflow-x-auto max-w-full">
+          <button data-tf="M1" data-tv="1" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:text-white hover:bg-elevated transition cursor-pointer">M1</button>
+          <button data-tf="M5" data-tv="5" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:text-white hover:bg-elevated transition cursor-pointer">M5</button>
+          <button data-tf="M15" data-tv="15" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-amber-500 text-slate-950 transition cursor-pointer">M15</button>
+          <button data-tf="M30" data-tv="30" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:text-white hover:bg-elevated transition cursor-pointer">M30</button>
+          <button data-tf="H1" data-tv="60" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:text-white hover:bg-elevated transition cursor-pointer">H1</button>
+          <button data-tf="H4" data-tv="240" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:text-white hover:bg-elevated transition cursor-pointer">H4</button>
+          <button data-tf="D1" data-tv="1D" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:text-white hover:bg-elevated transition cursor-pointer">D1</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <button
+            id="toggleEma20"
+            type="button"
+            data-active="true"
+            class="ind-toggle flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-amber-400/40 bg-amber-500/15 text-amber-200 transition cursor-pointer"
+          >
+            <span class="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block"></span>
+            <span>EMA 20</span>
+          </button>
+
+          <button
+            id="toggleEma50"
+            type="button"
+            data-active="true"
+            class="ind-toggle flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-sky-400/40 bg-sky-500/15 text-sky-200 transition cursor-pointer"
+          >
+            <span class="w-2.5 h-2.5 rounded-sm bg-sky-400 inline-block"></span>
+            <span>EMA 50</span>
+          </button>
+
+          <button
+            id="toggleEma200"
+            type="button"
+            data-active="true"
+            class="ind-toggle flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-purple-400/40 bg-purple-500/15 text-purple-200 transition cursor-pointer"
+          >
+            <span class="w-2.5 h-2.5 rounded-sm bg-purple-400 inline-block"></span>
+            <span>EMA 200</span>
+          </button>
+
+          <button
+            id="toggleSlTp"
+            type="button"
+            data-active="true"
+            class="ind-toggle flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 transition cursor-pointer"
+          >
+            <span class="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block"></span>
+            <span>SL/TP Lines</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. MAIN WORKSPACE GRID -->
+    <main class="flex-1 max-w-[1920px] w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- LEFT / CENTER COLUMN (8 of 12 cols) -->
+      <div class="lg:col-span-8 flex flex-col gap-4">
+        <div class="bg-panel border border-line rounded-2xl overflow-hidden shadow-xl">
+          <div class="px-4 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-2 bg-panel">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span id="chartHeaderTitle" class="font-mono font-bold text-sm text-white">XAU/USD · M15</span>
+              <span class="px-2 py-0.5 rounded-lg text-[11px] font-mono font-medium bg-elevated text-emerald-300 border border-emerald-500/20">
+                Bullish Pin Bar
+              </span>
+              <span id="chartRegimeBadge" class="px-2 py-0.5 rounded-lg text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                RANGING
+              </span>
+              <span id="overlayLevelsBadge" class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-400"></span>
+            </div>
+            <div class="text-[11px] font-mono text-slate-400">
+              Live TradingView Feed · Interactive Chart &amp; Studies
+            </div>
+          </div>
+
+          <div class="relative w-full h-[410px] sm:h-[470px] bg-void">
+            <div id="tradingview_chart_container" class="w-full h-full"></div>
+            <div
+              id="tvFallbackNotice"
+              class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-void/95"
+            >
+              <p class="font-mono text-sm text-amber-300 font-semibold mb-1">TradingView Widget Loading / Offline Preview</p>
+              <p class="text-xs text-slate-400 max-w-md">
+                If TradingView's external script is blocked in your current network environment, telemetry gauges, MTF confluence, signal engine, and risk calculator remain fully interactive.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-Panels: RSI (14) and MACD (12, 26, 9) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-panel border border-line rounded-2xl p-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-mono font-semibold text-slate-200">RSI (14)</span>
+                <span class="text-[10px] font-mono text-slate-400 px-1.5 py-0.5 rounded bg-elevated">SIMULATED SYNC</span>
+              </div>
+              <span id="rsiReadout" class="text-xs font-mono font-bold text-amber-300 tabular-nums">25.1</span>
+            </div>
+            <canvas id="rsiCanvas" class="telemetry-canvas rounded-xl bg-void/70 border border-line/70"></canvas>
+          </div>
+
+          <div class="bg-panel border border-line rounded-2xl p-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-mono font-semibold text-slate-200">MACD (12, 26, 9)</span>
+                <span class="text-[10px] font-mono text-slate-400 px-1.5 py-0.5 rounded bg-elevated">SIMULATED SYNC</span>
+              </div>
+              <span id="macdReadout" class="text-xs font-mono font-bold text-rose-400 tabular-nums">-3.56</span>
+            </div>
+            <canvas id="macdCanvas" class="telemetry-canvas rounded-xl bg-void/70 border border-line/70"></canvas>
+          </div>
+        </div>
+
+        <!-- Multi-Timeframe Confluence Matrix -->
+        <div class="bg-panel border border-line rounded-2xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="text-xs font-mono font-bold tracking-wider uppercase text-slate-200">
+              MULTI-TIMEFRAME CONFLUENCE MATRIX
+            </h2>
+            <span class="text-[11px] font-mono text-slate-400">
+              EMA Structure + RSI (14) + MACD Bias (Simulated)
+            </span>
+          </div>
+          <div id="mtfGrid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN (4 of 12 cols) -->
+      <div class="lg:col-span-4 flex flex-col gap-4">
+        <!-- Rule-Based Signal Engine Panel -->
+        <div class="bg-panel border border-line rounded-2xl p-4 shadow-xl">
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-xs font-mono font-bold tracking-wider uppercase text-slate-200">
+              RULE-BASED SIGNAL ENGINE
+            </h2>
+            <span id="engineTag" class="text-[11px] font-mono text-slate-400">15M + TOUCH · SHORT</span>
+          </div>
+
+          <!-- Horizon Selector: Short-Term Entry vs Long-Term Entry -->
+          <div class="grid grid-cols-2 gap-1.5 bg-void p-1 rounded-xl border border-line mb-3 font-mono text-xs">
+            <button
+              id="horizonShortBtn"
+              type="button"
+              class="py-1.5 px-2.5 rounded-lg font-bold bg-amber-500 text-slate-950 transition cursor-pointer"
+            >
+              SHORT-TERM ENTRY
+            </button>
+            <button
+              id="horizonLongBtn"
+              type="button"
+              class="py-1.5 px-2.5 rounded-lg font-semibold text-slate-300 hover:text-white transition cursor-pointer"
+            >
+              LONG-TERM ENTRY
+            </button>
+          </div>
+
+          <!-- Dual Setup Summary Cards -->
+          <div class="grid grid-cols-2 gap-2 mb-3 font-mono tabular-nums text-[11px]">
+            <div id="shortSummaryBox" class="bg-elevated/90 border border-amber-400/50 rounded-xl p-2.5">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] uppercase text-slate-400">SHORT (M15)</span>
+                <span id="shortActionBadge" class="font-bold text-amber-300">WAIT</span>
+              </div>
+              <div id="shortEntryPrice" class="text-xs font-bold text-white">$3791.55</div>
+              <div id="shortSlTpMini" class="text-[10px] text-slate-400 mt-0.5">SL $3787.27 · TP2 $3802.25</div>
+            </div>
+
+            <div id="longSummaryBox" class="bg-void/70 border border-line rounded-xl p-2.5">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] uppercase text-slate-400">LONG (H4/D1)</span>
+                <span id="longActionBadge" class="font-bold text-emerald-400">BUY</span>
+              </div>
+              <div id="longEntryPrice" class="text-xs font-bold text-white">$3788.04</div>
+              <div id="longSlTpMini" class="text-[10px] text-slate-400 mt-0.5">SL $3775.40 · TP2 $3819.64</div>
+            </div>
+          </div>
+
+          <!-- Active Horizon Signal Callout + Confidence -->
+          <div class="bg-elevated/80 border border-line rounded-xl p-3.5 mb-3 flex items-start justify-between gap-3">
+            <div>
+              <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                ACTIVE LEG: <span id="activeHorizonLabel" class="text-amber-300 font-bold">SHORT-TERM (INTRADAY)</span>
+              </div>
+              <div id="signalActionText" class="text-2xl font-mono font-extrabold tracking-tight text-amber-400 mt-0.5">
+                WAIT
+              </div>
+              <div id="signalAtrRegime" class="text-xs font-mono text-slate-300 mt-1 tabular-nums">
+                ATR (14): $3.51 · RANGING
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">CONFIDENCE</div>
+              <div id="signalConfidence" class="text-2xl font-mono font-bold text-amber-300 tabular-nums">
+                55%
+              </div>
+              <div id="lastUploadMeta" class="text-[10px] font-mono text-sky-300 mt-1">
+                15m + Touch Active
+              </div>
+            </div>
+          </div>
+
+          <!-- Trade Levels Grid -->
+          <div class="grid grid-cols-2 gap-2.5 mb-3.5 font-mono tabular-nums">
+            <div class="bg-void/80 border border-line rounded-xl p-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">ENTRY ZONE</div>
+              <div id="levelEntryZone" class="text-xs sm:text-sm font-semibold text-slate-100 mt-0.5">
+                3791.17 – 3792.43
+              </div>
+            </div>
+            <div class="bg-void/80 border border-rose-500/25 rounded-xl p-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-rose-400">STOP LOSS</div>
+              <div id="levelStopLoss" class="text-xs sm:text-sm font-semibold text-rose-400 mt-0.5">
+                $3786.89
+              </div>
+            </div>
+            <div class="bg-void/80 border border-emerald-500/25 rounded-xl p-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-emerald-400">TP1 (1:1.5) · TP2 (1:2.5)</div>
+              <div id="levelTargets" class="text-xs sm:text-sm font-semibold text-emerald-400 mt-0.5">
+                $3799.16 / $3804.88
+              </div>
+            </div>
+            <div class="bg-void/80 border border-line rounded-xl p-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">R:R RATIO</div>
+              <div id="levelRR" class="text-xs sm:text-sm font-semibold text-sky-300 mt-0.5">
+                1 : 2.50
+              </div>
+            </div>
+          </div>
+
+          <!-- Scoring Breakdown List -->
+          <div class="mb-3.5">
+            <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-2">
+              SCORING BREAKDOWN
+            </div>
+            <div id="scoringBreakdownList" class="space-y-2"></div>
+          </div>
+
+          <!-- Invalidation Conditions Checklist -->
+          <div class="bg-void/70 border border-line rounded-xl p-3 mb-4">
+            <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+              INVALIDATION CONDITIONS
+            </div>
+            <ul id="invalidationList" class="space-y-1 text-xs text-slate-300 list-disc list-inside font-mono"></ul>
+          </div>
+
+          <!-- Action Buttons: Execute Paper Trade + Send Telegram Signal -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              id="executePaperTradeBtn"
+              type="button"
+              class="py-3 px-3 rounded-xl font-mono font-bold text-xs tracking-wide uppercase bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
+            >
+              EXECUTE PAPER TRADE
+            </button>
+            <button
+              id="engineUpload15mBtn"
+              type="button"
+              class="py-3 px-3 rounded-xl font-mono font-bold text-xs tracking-wide uppercase bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 shadow-lg shadow-sky-500/20 transition cursor-pointer"
+            >
+              SEND TO TELEGRAM
+            </button>
+          </div>
+
+          <!-- Paper Trade / Upload / Telegram Feedback Banner -->
+          <div
+            id="paperTradeFeedback"
+            class="hidden mt-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs font-mono text-emerald-200"
+          ></div>
+        </div>
+
+        <!-- Risk Guardrails & Lot Calculator Panel -->
+        <div class="bg-panel border border-line rounded-2xl p-4 shadow-xl">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-xs font-mono font-bold tracking-wider uppercase text-slate-200">
+              RISK GUARDRAILS &amp; LOT CALCULATOR
+            </h2>
+            <span id="contractSpecLabel" class="text-[11px] font-mono text-amber-300">
+              1 Lot = 100 oz
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 mb-3.5 text-xs font-mono">
+            <div>
+              <label for="inputBalance" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+                Balance ($ USD)
+              </label>
+              <input
+                id="inputBalance"
+                type="number"
+                min="100"
+                step="100"
+                value="25000"
+                class="w-full bg-void border border-line focus:border-amber-400 rounded-xl px-2.5 py-2 text-slate-100 tabular-nums focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="inputRiskPct" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+                Risk Per Trade (%)
+              </label>
+              <input
+                id="inputRiskPct"
+                type="number"
+                min="0.1"
+                max="20"
+                step="0.1"
+                value="1.0"
+                class="w-full bg-void border border-line focus:border-amber-400 rounded-xl px-2.5 py-2 text-slate-100 tabular-nums focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="inputMaxDailyLoss" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+                Max Daily Loss ($)
+              </label>
+              <input
+                id="inputMaxDailyLoss"
+                type="number"
+                min="10"
+                step="25"
+                value="750"
+                class="w-full bg-void border border-line focus:border-amber-400 rounded-xl px-2.5 py-2 text-slate-100 tabular-nums focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="inputMaxSpread" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+                Max Spread (pts) / Max Trades
+              </label>
+              <div class="flex items-center gap-1.5">
+                <input
+                  id="inputMaxSpread"
+                  type="number"
+                  min="1"
+                  max="500"
+                  step="1"
+                  value="35"
+                  aria-label="Max Spread in points"
+                  class="w-1/2 bg-void border border-line focus:border-amber-400 rounded-xl px-2 py-2 text-slate-100 tabular-nums focus:outline-none"
+                />
+                <input
+                  id="inputMaxTrades"
+                  type="number"
+                  min="1"
+                  max="100"
+                  step="1"
+                  value="5"
+                  aria-label="Max Trades per day"
+                  class="w-1/2 bg-void border border-line focus:border-amber-400 rounded-xl px-2 py-2 text-slate-100 tabular-nums focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-void/85 border border-line rounded-xl p-3 space-y-2 text-xs font-mono tabular-nums">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">Recommended Lot Size:</span>
+              <span id="calcRecommendedLots" class="text-sm font-bold text-amber-300">0.58 lots</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">Risk Amount ($):</span>
+              <span id="calcRiskAmount" class="font-semibold text-rose-400">$250.00</span>
+            </div>
+            <div class="flex items-center justify-between pt-1.5 border-t border-line/80">
+              <span class="text-slate-400">Daily Realized P&amp;L / Limit:</span>
+              <span id="calcDailyPnl" class="font-semibold text-emerald-400">+$0.00 / $750.00</span>
+            </div>
+            <div id="guardrailStatusRow" class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-400">Guardrail Status:</span>
+              <span id="guardrailStatusBadge" class="text-emerald-300 font-semibold">WITHIN LIMITS (0/5 TRADES)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- TradingView Official Embed Script -->
+  <script src="https://s3.tradingview.com/tv.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const UPLOAD_INTERVAL_MS = 15 * 60 * 1000; // Every 15 minutes
+      const TOUCH_COOLDOWN_MS = 60 * 1000;     // Prevent repeated touch alerts within 60s
+
+      const SYMBOL_CONFIG = {
+        'OANDA:XAUUSD': {
+          label: 'XAU/USD',
+          isGold: true,
+          basePrice: 3791.55,
+          decimals: 2,
+          spreadPts: 25,
+          ptValue: 0.01,
+          contractNote: '1 Lot = 100 oz',
+          sessionLow: 3755.30,
+          sessionHigh: 3823.14,
+          atr: 3.51,
+          regime: 'RANGING',
+          pattern: 'Bullish Pin Bar',
+          rsi: 25.1,
+          macd: -3.56,
+        },
+        'FX:EURUSD': {
+          label: 'EUR/USD',
+          isGold: false,
+          basePrice: 1.08642,
+          decimals: 5,
+          spreadPts: 14,
+          ptValue: 0.00001,
+          contractNote: '1 Lot = 100,000 EUR',
+          sessionLow: 1.08120,
+          sessionHigh: 1.09050,
+          atr: 0.0042,
+          regime: 'TRENDING',
+          pattern: 'Liquidity Sweep',
+          rsi: 58.4,
+          macd: 0.00142,
+        },
+        'BINANCE:BTCUSDT': {
+          label: 'BTC/USDT',
+          isGold: false,
+          basePrice: 96420.50,
+          decimals: 2,
+          spreadPts: 40,
+          ptValue: 0.10,
+          contractNote: '1 Lot = 1.00 BTC',
+          sessionLow: 94150.00,
+          sessionHigh: 97880.00,
+          atr: 840.25,
+          regime: 'TRENDING',
+          pattern: 'Bullish Engulfing',
+          rsi: 62.7,
+          macd: 215.40,
+        },
+        'FX:GBPUSD': {
+          label: 'GBP/USD',
+          isGold: false,
+          basePrice: 1.27410,
+          decimals: 5,
+          spreadPts: 18,
+          ptValue: 0.00001,
+          contractNote: '1 Lot = 100,000 GBP',
+          sessionLow: 1.26890,
+          sessionHigh: 1.27920,
+          atr: 0.0051,
+          regime: 'RANGING',
+          pattern: 'Inside Bar Break',
+          rsi: 44.8,
+          macd: -0.00085,
+        },
+      };
+
+      const TIMEFRAMES = [
+        { tf: 'M1', tv: '1', bias: 'DOWNTREND', signal: 'SELL', rsi: 33.4, score: '12/20' },
+        { tf: 'M5', tv: '5', bias: 'UPTREND', signal: 'WAIT', rsi: 51.8, score: '14/20' },
+        { tf: 'M15', tv: '15', bias: 'DOWNTREND', signal: 'SELL', rsi: 25.1, score: '16/20' },
+        { tf: 'M30', tv: '30', bias: 'DOWNTREND', signal: 'SELL', rsi: 31.2, score: '15/20' },
+        { tf: 'H1', tv: '60', bias: 'DOWNTREND', signal: 'SELL', rsi: 29.6, score: '17/20' },
+        { tf: 'H4', tv: '240', bias: 'DOWNTREND', signal: 'SELL', rsi: 36.0, score: '16/20' },
+        { tf: 'D1', tv: '1D', bias: 'DOWNTREND', signal: 'SELL', rsi: 41.5, score: '15/20' },
+      ];
+
+      const state = {
+        symbol: 'OANDA:XAUUSD',
+        timeframe: 'M15',
+        tvInterval: '15',
+        horizon: 'SHORT', // 'SHORT' or 'LONG'
+        isPaused: false,
+        alertsOpen: false,
+        autoUpload15m: true,
+        touchEntryEnabled: true,
+        telegramEnabled: true,
+        goldOnlyTelegram: true,
+        lastTelegramSignature: '',
+        lastTouchSentAt: 0,
+        nextUploadAt: Date.now() + UPLOAD_INTERVAL_MS,
+        lastUploadedAt: null,
+        toggles: {
+          ema20: true,
+          ema50: true,
+          ema200: true,
+          sltp: true,
+        },
+        price: 3791.55,
+        sessionLow: 3755.30,
+        sessionHigh: 3823.14,
+        rsi: 25.1,
+        macd: -3.56,
+        rsiHistory: [48.2, 46.5, 44.1, 41.9, 39.4, 37.8, 35.2, 33.6, 31.4, 29.8, 28.2, 27.1, 26.4, 25.8, 25.1],
+        macdLineHistory: [1.8, 1.2, 0.4, -0.5, -1.3, -1.9, -2.4, -2.8, -3.1, -3.3, -3.45, -3.52, -3.56],
+        macdSignalHistory: [1.1, 0.9, 0.5, 0.0, -0.5, -1.0, -1.4, -1.8, -2.1, -2.3, -2.45, -2.52, -2.55],
+        realizedPnl: 0.0,
+        executedTradesCount: 0,
+        alerts: [
+          { time: '20:04:12', text: 'Telegram configured for Chat ID 1031129158 (15m + Touch Entry)' },
+          { time: '19:58:40', text: 'XAU/USD Short-Term & Long-Term entry zones active' },
+        ],
+      };
+
+      const dom = {
+        symbolSelect: document.getElementById('symbolSelect'),
+        nextUploadCountdown: document.getElementById('nextUploadCountdown'),
+        tgStatusDot: document.getElementById('tgStatusDot'),
+        tgStatusLabel: document.getElementById('tgStatusLabel'),
+        topBid: document.getElementById('topBid'),
+        topAsk: document.getElementById('topAsk'),
+        topSpread: document.getElementById('topSpread'),
+        topSessionRange: document.getElementById('topSessionRange'),
+        feedDot: document.getElementById('feedDot'),
+        feedLabel: document.getElementById('feedLabel'),
+        feedClock: document.getElementById('feedClock'),
+        pauseFeedBtn: document.getElementById('pauseFeedBtn'),
+        alertsToggleBtn: document.getElementById('alertsToggleBtn'),
+        alertCountBadge: document.getElementById('alertCountBadge'),
+        alertsDrawer: document.getElementById('alertsDrawer'),
+        autoUpload15mToggle: document.getElementById('autoUpload15mToggle'),
+        touchEntryToggle: document.getElementById('touchEntryToggle'),
+        telegramEnabledToggle: document.getElementById('telegramEnabledToggle'),
+        goldOnlyTelegramToggle: document.getElementById('goldOnlyTelegramToggle'),
+        testTelegramBtn: document.getElementById('testTelegramBtn'),
+        manualUpload15mBtn: document.getElementById('manualUpload15mBtn'),
+        telegramTokenInput: document.getElementById('telegramTokenInput'),
+        telegramChatIdInput: document.getElementById('telegramChatIdInput'),
+        webhookUrlInput: document.getElementById('webhookUrlInput'),
+        alertFeedList: document.getElementById('alertFeedList'),
+        timeframeGroup: document.getElementById('timeframeGroup'),
+        toggleEma20: document.getElementById('toggleEma20'),
+        toggleEma50: document.getElementById('toggleEma50'),
+        toggleEma200: document.getElementById('toggleEma200'),
+        toggleSlTp: document.getElementById('toggleSlTp'),
+        chartHeaderTitle: document.getElementById('chartHeaderTitle'),
+        chartRegimeBadge: document.getElementById('chartRegimeBadge'),
+        overlayLevelsBadge: document.getElementById('overlayLevelsBadge'),
+        tvContainer: document.getElementById('tradingview_chart_container'),
+        tvFallbackNotice: document.getElementById('tvFallbackNotice'),
+        rsiReadout: document.getElementById('rsiReadout'),
+        macdReadout: document.getElementById('macdReadout'),
+        rsiCanvas: document.getElementById('rsiCanvas'),
+        macdCanvas: document.getElementById('macdCanvas'),
+        mtfGrid: document.getElementById('mtfGrid'),
+        engineTag: document.getElementById('engineTag'),
+        horizonShortBtn: document.getElementById('horizonShortBtn'),
+        horizonLongBtn: document.getElementById('horizonLongBtn'),
+        shortSummaryBox: document.getElementById('shortSummaryBox'),
+        longSummaryBox: document.getElementById('longSummaryBox'),
+        shortActionBadge: document.getElementById('shortActionBadge'),
+        longActionBadge: document.getElementById('longActionBadge'),
+        shortEntryPrice: document.getElementById('shortEntryPrice'),
+        longEntryPrice: document.getElementById('longEntryPrice'),
+        shortSlTpMini: document.getElementById('shortSlTpMini'),
+        longSlTpMini: document.getElementById('longSlTpMini'),
+        activeHorizonLabel: document.getElementById('activeHorizonLabel'),
+        signalActionText: document.getElementById('signalActionText'),
+        signalAtrRegime: document.getElementById('signalAtrRegime'),
+        signalConfidence: document.getElementById('signalConfidence'),
+        lastUploadMeta: document.getElementById('lastUploadMeta'),
+        levelEntryZone: document.getElementById('levelEntryZone'),
+        levelStopLoss: document.getElementById('levelStopLoss'),
+        levelTargets: document.getElementById('levelTargets'),
+        levelRR: document.getElementById('levelRR'),
+        scoringBreakdownList: document.getElementById('scoringBreakdownList'),
+        invalidationList: document.getElementById('invalidationList'),
+        executePaperTradeBtn: document.getElementById('executePaperTradeBtn'),
+        engineUpload15mBtn: document.getElementById('engineUpload15mBtn'),
+        paperTradeFeedback: document.getElementById('paperTradeFeedback'),
+        contractSpecLabel: document.getElementById('contractSpecLabel'),
+        inputBalance: document.getElementById('inputBalance'),
+        inputRiskPct: document.getElementById('inputRiskPct'),
+        inputMaxDailyLoss: document.getElementById('inputMaxDailyLoss'),
+        inputMaxSpread: document.getElementById('inputMaxSpread'),
+        inputMaxTrades: document.getElementById('inputMaxTrades'),
+        calcRecommendedLots: document.getElementById('calcRecommendedLots'),
+        calcRiskAmount: document.getElementById('calcRiskAmount'),
+        calcDailyPnl: document.getElementById('calcDailyPnl'),
+        guardrailStatusBadge: document.getElementById('guardrailStatusBadge'),
+      };
+
+      function formatPrice(val) {
+        const cfg = SYMBOL_CONFIG[state.symbol] || SYMBOL_CONFIG['OANDA:XAUUSD'];
+        return Number(val).toFixed(cfg.decimals);
+      }
+
+      function buildTvStudies() {
+        const studies = [];
+        if (state.toggles.ema20) studies.push({ id: 'MASimple@tv-basicstudies', inputs: { length: 20 } });
+        if (state.toggles.ema50) studies.push({ id: 'MASimple@tv-basicstudies', inputs: { length: 50 } });
+        if (state.toggles.ema200) studies.push({ id: 'MASimple@tv-basicstudies', inputs: { length: 200 } });
+        return studies;
+      }
+
+      function renderTradingViewWidget() {
+        try {
+          if (!dom.tvContainer) return;
+          dom.tvContainer.innerHTML = '';
+
+          if (typeof TradingView === 'undefined' || !TradingView.widget) {
+            dom.tvFallbackNotice.classList.remove('hidden');
+            return;
+          }
+
+          dom.tvFallbackNotice.classList.add('hidden');
+          const widgetId = 'tv_widget_' + Date.now();
+          const holder = document.createElement('div');
+          holder.id = widgetId;
+          holder.className = 'w-full h-full';
+          dom.tvContainer.appendChild(holder);
+
+          new TradingView.widget({
+            container_id: widgetId,
+            autosize: true,
+            symbol: state.symbol,
+            interval: state.tvInterval,
+            timezone: 'Etc/UTC',
+            theme: 'dark',
+            style: '1',
+            locale: 'en',
+            enable_publishing: false,
+            allow_symbol_change: false,
+            hide_side_toolbar: false,
+            hide_top_toolbar: false,
+            backgroundColor: '#0b0e14',
+            gridColor: 'rgba(35, 45, 66, 0.45)',
+            studies: buildTvStudies(),
+          });
+        } catch (err) {
+          console.warn('TradingView widget initialization error:', err);
+          dom.tvFallbackNotice.classList.remove('hidden');
+        }
+      }
+
+      function buildHorizonSetup(horizon) {
+        const cfg = SYMBOL_CONFIG[state.symbol] || SYMBOL_CONFIG['OANDA:XAUUSD'];
+        const isLong = horizon === 'LONG';
+
+        const tfFactorMap = { M1: 0.65, M5: 0.8, M15: 1.0, M30: 1.25, H1: 1.65, H4: 2.4, D1: 3.6 };
+        const baseTfMult = tfFactorMap[state.timeframe] || 1.0;
+        const atr = cfg.atr * (isLong ? Math.max(2.6, baseTfMult * 2.2) : baseTfMult);
+
+        let action = 'WAIT';
+        let direction = 0;
+
+        if (isLong) {
+          if (state.rsi >= 48 || state.macd > -1.5) {
+            action = 'BUY';
+            direction = 1;
+          } else {
+            action = 'SELL';
+            direction = -1;
+          }
+        } else {
+          if (state.rsi < 32 && state.macd < 0) {
+            action = 'WAIT';
+            direction = 0;
+          } else if (state.rsi >= 54 && state.macd > 0) {
+            action = 'BUY';
+            direction = 1;
+          } else if (state.rsi <= 38 && state.macd < 0) {
+            action = 'SELL';
+            direction = -1;
+          }
+        }
+
+        const anchorPrice = isLong
+          ? direction >= 0
+            ? state.price - atr * 0.45
+            : state.price + atr * 0.45
+          : state.price;
+
+        const zoneHalf = atr * (isLong ? 0.32 : 0.18);
+        const entryLow = anchorPrice - zoneHalf;
+        const entryHigh = anchorPrice + zoneHalf;
+
+        const slDistance = Math.max(atr * (isLong ? 1.55 : 1.22), cfg.ptValue * (isLong ? 80 : 30));
+        const effectiveDir = direction === 0 ? (isLong ? 1 : -1) : direction;
+        const stopLoss = effectiveDir === 1 ? anchorPrice - slDistance : anchorPrice + slDistance;
+        const tp1 = effectiveDir === 1 ? anchorPrice + slDistance * 1.5 : anchorPrice - slDistance * 1.5;
+        const tp2 = effectiveDir === 1 ? anchorPrice + slDistance * 2.5 : anchorPrice - slDistance * 2.5;
+
+        const emaScore = isLong ? 18 : state.timeframe === 'M1' ? 11 : state.timeframe === 'H1' ? 17 : 14;
+        const rsiMomentumScore = isLong ? 15 : state.rsi < 30 ? 7 : state.rsi > 55 ? 15 : 11;
+        const macdScore = isLong ? 16 : state.macd < 0 ? 14 : 16;
+        const mtfScore = isLong ? 18 : state.timeframe === 'M5' ? 14 : 18;
+        const candleScore = 15;
+
+        const totalScore = emaScore + rsiMomentumScore + macdScore + mtfScore + candleScore;
+        const confidence = Math.min(94, Math.max(40, Math.round(totalScore * (isLong ? 0.84 : 0.76))));
+
+        const breakdown = [
+          {
+            name: 'EMA 20/50/200 Stack',
+            detail: isLong
+              ? 'HTF structural EMA alignment & swing pullback'
+              : direction >= 0
+              ? 'Price testing dynamic EMA structure'
+              : 'Below EMA50 / resistance stack',
+            score: `${emaScore}/25`,
+            tone: emaScore >= 15 ? 'emerald' : 'rose',
+          },
+          {
+            name: 'RSI (14) Momentum',
+            detail: `RSI ${state.rsi.toFixed(1)} · ${isLong ? 'HTF trend filter' : state.rsi < 30 ? 'oversold watch' : 'intraday momentum'}`,
+            score: `${rsiMomentumScore}/20`,
+            tone: rsiMomentumScore >= 14 ? 'emerald' : 'amber',
+          },
+          {
+            name: 'MACD (12,26,9)',
+            detail: state.macd < 0 ? `MACD below signal, hist ${state.macd.toFixed(2)}` : `MACD above signal, hist +${state.macd.toFixed(2)}`,
+            score: `${macdScore}/20`,
+            tone: macdScore >= 15 ? 'emerald' : 'rose',
+          },
+          {
+            name: 'MTF Confluence',
+            detail: isLong ? 'H4 / D1 directional bias confirmed' : '5/6 higher timeframes aligned with bias',
+            score: `${mtfScore}/20`,
+            tone: mtfScore >= 15 ? 'emerald' : 'rose',
+          },
+          {
+            name: 'Candle Confirmation',
+            detail: isLong ? `${cfg.pattern} (HTF Zone)` : cfg.pattern,
+            score: `${candleScore}/15`,
+            tone: 'emerald',
+          },
+        ];
+
+        const invalidations = [
+          `Candle close ${effectiveDir === 1 ? 'below' : 'beyond'} Stop Loss $${formatPrice(stopLoss)}`,
+          isLong
+            ? `H4/D1 structure breaks invalidating ${cfg.label} long-term bias`
+            : `EMA 20 crosses ${effectiveDir === 1 ? 'below' : 'above'} EMA 50 on ${state.timeframe}`,
+          `Spread exceeds ${dom.inputMaxSpread.value || 35} pts during session`,
+        ];
+
+        return {
+          horizon,
+          label: isLong ? 'LONG-TERM (SWING)' : 'SHORT-TERM (INTRADAY)',
+          action,
+          direction,
+          anchorPrice,
+          atr,
+          regime: isLong ? 'SWING_STRUCTURE' : cfg.regime,
+          confidence,
+          entryLow,
+          entryHigh,
+          stopLoss,
+          slDistance,
+          tp1,
+          tp2,
+          breakdown,
+          invalidations,
+        };
+      }
+
+      function computeDualSignals() {
+        const shortTerm = buildHorizonSetup('SHORT');
+        const longTerm = buildHorizonSetup('LONG');
+        const active = state.horizon === 'LONG' ? longTerm : shortTerm;
+        return { shortTerm, longTerm, active };
+      }
+
+      function computeRiskAndLots(signalModel) {
+        const cfg = SYMBOL_CONFIG[state.symbol] || SYMBOL_CONFIG['OANDA:XAUUSD'];
+        const balance = Math.max(0, parseFloat(dom.inputBalance.value) || 0);
+        const riskPct = Math.max(0, parseFloat(dom.inputRiskPct.value) || 0);
+        const maxDailyLoss = Math.max(0, parseFloat(dom.inputMaxDailyLoss.value) || 0);
+        const maxSpread = Math.max(1, parseFloat(dom.inputMaxSpread.value) || 35);
+        const maxTrades = Math.max(1, parseInt(dom.inputMaxTrades.value, 10) || 5);
+
+        const riskAmount = balance * (riskPct / 100);
+        const stopPts = Math.max(1, signalModel.slDistance / cfg.ptValue);
+        const dollarPerPtPerLot = state.symbol === 'OANDA:XAUUSD' ? 1.0 : 0.1;
+
+        const rawLots = riskAmount / (stopPts * dollarPerPtPerLot);
+        const recommendedLots = Math.max(0.01, Math.min(25.0, Number(rawLots.toFixed(2))));
+
+        const currentSpreadPts = cfg.spreadPts;
+        const spreadOk = currentSpreadPts <= maxSpread;
+        const lossLimitReached = Math.abs(Math.min(0, state.realizedPnl)) >= maxDailyLoss;
+        const tradesLimitReached = state.executedTradesCount >= maxTrades;
+
+        return {
+          balance,
+          riskPct,
+          riskAmount,
+          recommendedLots,
+          maxDailyLoss,
+          maxSpread,
+          maxTrades,
+          currentSpreadPts,
+          spreadOk,
+          lossLimitReached,
+          tradesLimitReached,
+        };
+      }
+
+      /**
+       * Checks whether live price touches or enters an actionable BUY/SELL entry zone.
+       */
+      function findTouchedEntry(shortTerm, longTerm) {
+        const p = state.price;
+        const candidates = [shortTerm, longTerm];
+        for (const leg of candidates) {
+          if (leg.action === 'BUY' || leg.action === 'SELL') {
+            if (p >= leg.entryLow && p <= leg.entryHigh) {
+              return leg;
+            }
+          }
+        }
+        return null;
+      }
+
+      /**
+       * Sends formatted signal message to Telegram Bot API:
+       * POST https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage
+       */
+      async function sendTelegramSignalMessage(customText = null, isTest = false, triggerTag = '15M') {
+        const TELEGRAM_TOKEN = (dom.telegramTokenInput.value || '').trim();
+        const chatId = (dom.telegramChatIdInput.value || '').trim();
+        const cfg = SYMBOL_CONFIG[state.symbol] || SYMBOL_CONFIG['OANDA:XAUUSD'];
+        const { shortTerm, longTerm } = computeDualSignals();
+
+        if (!state.telegramEnabled && !isTest) {
+          return { ok: false, status: 'TG Disabled' };
+        }
+
+        if (state.goldOnlyTelegram && !cfg.isGold && !isTest) {
+          return { ok: false, status: 'Non-Gold Skipped' };
+        }
+
+        const entryLegs = [shortTerm, longTerm].filter((leg) => leg.action === 'BUY' || leg.action === 'SELL');
+        if (!isTest && entryLegs.length === 0) {
+          return { ok: false, status: 'No Entry (WAIT)' };
+        }
+
+        const signature = `${triggerTag}|${cfg.label}|${shortTerm.action}:${formatPrice(shortTerm.anchorPrice)}|${longTerm.action}:${formatPrice(longTerm.anchorPrice)}`;
+        if (!isTest && signature === state.lastTelegramSignature) {
+          return { ok: false, status: 'Duplicate Skipped' };
+        }
+
+        const text =
+          customText ||
+          [
+            `🟡 *${cfg.label} ENTRY SIGNAL (${triggerTag})*`,
+            `Spot: *$${formatPrice(state.price)}* · TF: *${state.timeframe}*`,
+            ``,
+            `*Short-Term Entry:* ${shortTerm.action} (${shortTerm.confidence}%)`,
+            `• Zone: ${formatPrice(shortTerm.entryLow)} – ${formatPrice(shortTerm.entryHigh)}`,
+            `• SL: $${formatPrice(shortTerm.stopLoss)} | TP1: $${formatPrice(shortTerm.tp1)} | TP2: $${formatPrice(shortTerm.tp2)}`,
+            ``,
+            `*Long-Term Entry:* ${longTerm.action} (${longTerm.confidence}%)`,
+            `• Zone: ${formatPrice(longTerm.entryLow)} – ${formatPrice(longTerm.entryHigh)}`,
+            `• SL: $${formatPrice(longTerm.stopLoss)} | TP1: $${formatPrice(longTerm.tp1)} | TP2: $${formatPrice(longTerm.tp2)}`,
+          ].join('\n');
+
+        if (!TELEGRAM_TOKEN || !chatId) {
+          return { ok: false, status: 'Missing Token/ChatID' };
+        }
+
+        const endpoint = `https://api.telegram.org/bot${encodeURIComponent(TELEGRAM_TOKEN)}/sendMessage`;
+
+        try {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: chatId,
+              text,
+              parse_mode: 'Markdown',
+            }),
+          });
+          const data = await response.json();
+          if (response.ok && data && data.ok) {
+            if (!isTest) state.lastTelegramSignature = signature;
+            return { ok: true, status: 'Sent to Telegram' };
+          }
+          return { ok: false, status: `TG Error: ${data?.description || response.status}` };
+        } catch (_) {
+          return { ok: false, status: 'TG Network/CORS Err' };
+        }
+      }
+
+      async function upload15mSignal(triggerSource = '15M_TIMER') {
+        const cfg = SYMBOL_CONFIG[state.symbol] || SYMBOL_CONFIG['OANDA:XAUUSD'];
+        const { shortTerm, longTerm } = computeDualSignals();
+        const now = new Date();
+        const timeStr = now.toTimeString().slice(0, 8);
+
+        const payload = {
+          cadence: '15m',
+          source: triggerSource,
+          timestamp: now.toISOString(),
+          symbol: cfg.label,
+          spotPrice: Number(formatPrice(state.price)),
+          shortTermEntry: {
+            action: shortTerm.action,
+            entryZone: [Number(formatPrice(shortTerm.entryLow)), Number(formatPrice(shortTerm.entryHigh))],
+            stopLoss: Number(formatPrice(shortTerm.stopLoss)),
+            tp1: Number(formatPrice(shortTerm.tp1)),
+            tp2: Number(formatPrice(shortTerm.tp2)),
+            confidence: shortTerm.confidence,
+          },
+          longTermEntry: {
+            action: longTerm.action,
+            entryZone: [Number(formatPrice(longTerm.entryLow)), Number(formatPrice(longTerm.entryHigh))],
+            stopLoss: Number(formatPrice(longTerm.stopLoss)),
+            tp1: Number(formatPrice(longTerm.tp1)),
+            tp2: Number(formatPrice(longTerm.tp2)),
+            confidence: longTerm.confidence,
+          },
+        };
+
+        state.lastUploadedAt = timeStr;
+        state.nextUploadAt = Date.now() + UPLOAD_INTERVAL_MS;
+
+        let remoteStatus = 'Local Stream';
+        const webhookUrl = (dom.webhookUrlInput.value || '').trim();
+        if (webhookUrl) {
+          try {
+            const res = await fetch(webhookUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            remoteStatus = res.ok ? `HTTP ${res.status}` : `ERR ${res.status}`;
+          } catch (_) {
+            remoteStatus = 'Queued (CORS/Offline)';
+          }
+        }
+
+        const tgResult = await sendTelegramSignalMessage(null, false, triggerSource);
+
+        state.alerts.unshift({
+          time: timeStr,
+          text: `${triggerSource} ${cfg.label}: Short ${shortTerm.action} | Long ${longTerm.action} · ${tgResult.status}`,
+        });
+
+        dom.paperTradeFeedback.className =
+          'mt-3 rounded-xl border border-sky-500/40 bg-sky-500/10 p-3 text-xs font-mono text-sky-200';
+        dom.paperTradeFeedback.innerHTML = `
+          <div class="font-bold text-sky-300 mb-1">SIGNAL PROCESSED (${timeStr}) · ${remoteStatus} · ${tgResult.status}</div>
+          <div>Short-Term: <b>${shortTerm.action}</b> ${formatPrice(shortTerm.entryLow)}–${formatPrice(shortTerm.entryHigh)} (SL $${formatPrice(shortTerm.stopLoss)}, TP2 $${formatPrice(shortTerm.tp2)})</div>
+          <div class="mt-0.5">Long-Term: <b>${longTerm.action}</b> ${formatPrice(longTerm.entryLow)}–${formatPrice(longTerm.entryHigh)} (SL $${formatPrice(longTerm.stopLoss)}, TP2 $${formatPrice(longTerm.tp2)})</div>
+        `;
+        dom.paperTradeFeedback.classList.remove('hidden');
+
+        renderAll();
+      }
+
+      function drawRsiCanvas() {
+        const canvas = dom.rsiCanvas;
+        if (!canvas) return;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+        const padX = 10;
+        const padY = 12;
+        const plotW = w - padX * 2;
+        const plotH = h - padY * 2;
+
+        ctx.clearRect(0, 0, w, h);
+
+        const y70 = padY + plotH * (1 - 0.7);
+        const y30 = padY + plotH * (1 - 0.3);
+
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(padX, y70);
+        ctx.lineTo(w - padX, y70);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(padX, y30);
+        ctx.lineTo(w - padX, y30);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const data = state.rsiHistory;
+        if (data.length > 1) {
+          ctx.beginPath();
+          data.forEach((val, idx) => {
+            const clamped = Math.max(0, Math.min(100, val));
+            const x = padX + (idx / (data.length - 1)) * plotW;
+            const y = padY + plotH * (1 - clamped / 100);
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function drawMacdCanvas() {
+        const canvas = dom.macdCanvas;
+        if (!canvas) return;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+        const padX = 10;
+        const padY = 12;
+        const plotW = w - padX * 2;
+        const plotH = h - padY * 2;
+        const midY = padY + plotH / 2;
+
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX, midY);
+        ctx.lineTo(w - padX, midY);
+        ctx.stroke();
+
+        const macdArr = state.macdLineHistory;
+        const sigArr = state.macdSignalHistory;
+        const len = Math.min(macdArr.length, sigArr.length);
+        if (len < 2) {
+          ctx.restore();
+          return;
+        }
+
+        const histArr = macdArr.slice(0, len).map((v, i) => v - sigArr[i]);
+        const maxAbs = Math.max(
+          0.0001,
+          ...macdArr.map((v) => Math.abs(v)),
+          ...sigArr.map((v) => Math.abs(v)),
+          ...histArr.map((v) => Math.abs(v))
+        );
+
+        const barWidth = Math.max(3, (plotW / len) * 0.45);
+        histArr.forEach((hVal, idx) => {
+          const x = padX + (idx / (len - 1)) * plotW - barWidth / 2;
+          const barH = (Math.abs(hVal) / maxAbs) * (plotH * 0.42);
+          const y = hVal >= 0 ? midY - barH : midY;
+          ctx.fillStyle = hVal >= 0 ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.45)';
+          ctx.fillRect(x, y, barWidth, Math.max(1, barH));
+        });
+
+        ctx.beginPath();
+        macdArr.slice(0, len).forEach((val, idx) => {
+          const x = padX + (idx / (len - 1)) * plotW;
+          const y = midY - (val / maxAbs) * (plotH * 0.42);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.75;
+        ctx.stroke();
+
+        ctx.beginPath();
+        sigArr.slice(0, len).forEach((val, idx) => {
+          const x = padX + (idx / (len - 1)) * plotW;
+          const y = midY - (val / maxAbs) * (plotH * 0.42);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function renderMtfMatrix() {
+        const cards = TIMEFRAMES.filter((t) => t.tf !== 'M1');
+        dom.mtfGrid.innerHTML = cards
+          .map((item) => {
+            const isSelectedTf = item.tf === state.timeframe;
+            const isBuy = item.signal === 'BUY';
+            const isSell = item.signal === 'SELL';
+            const badgeClass = isBuy
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+              : isSell
+              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+              : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+
+            const dirColor = item.bias === 'UPTREND' ? 'text-emerald-300' : 'text-rose-300';
+            const borderHighlight = isSelectedTf ? 'border-amber-400/70 ring-1 ring-amber-400/30' : 'border-line';
+
+            return `
+              <button
+                type="button"
+                data-tf="${item.tf}"
+                data-tv="${item.tv}"
+                class="mtf-card text-left bg-void/80 hover:bg-elevated/80 border ${borderHighlight} rounded-xl p-2.5 transition cursor-pointer"
+              >
+                <div class="flex items-center justify-between gap-1 mb-1.5">
+                  <span class="font-mono font-bold text-xs text-white">${item.tf}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${badgeClass}">
+                    ${item.signal}
+                  </span>
+                </div>
+                <div class="text-[11px] font-mono font-semibold ${dirColor} mb-1.5">
+                  ${item.bias}
+                </div>
+                <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 tabular-nums">
+                  <span>RSI ${item.rsi.toFixed(0)}</span>
+                  <span class="text-rose-300/90">${item.score}</span>
+                </div>
+              </button>
+            `;
+          })
+          .join('');
+
+        dom.mtfGrid.querySelectorAll('.mtf-card').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            setTimeframe(btn.dataset.tf, btn.dataset.tv);
+          });
+        });
+      }
+
+      function renderAlerts() {
+        dom.alertCountBadge.textContent = String(state.alerts.length);
+        dom.alertFeedList.innerHTML = state.alerts
+          .slice(0, 4)
+          .map(
+            (a) => `
+            <span class="px-2.5 py-1 rounded-lg bg-elevated border border-line text-slate-200 font-mono">
+              <span class="text-amber-400 mr-1.5">[${a.time}]</span>${a.text}
+            </span>
+          `
+          )
+          .join('');
+      }
+
+      function updateUploadCountdownText() {
+        const remainingMs = Math.max(0, state.nextUploadAt - Date.now());
+        const totalSec = Math.floor(remainingMs / 1000);
+        const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+        const secs = String(totalSec % 60).padStart(2, '0');
+        dom.nextUploadCountdown.textContent = state.autoUpload15m ? `${mins}:${secs}` : 'OFF';
+      }
+
+      function updateTelegramBadge() {
+        const hasCreds = Boolean((dom.telegramTokenInput.value || '').trim() && (dom.telegramChatIdInput.value || '').trim());
+        if (state.telegramEnabled && hasCreds) {
+          dom.tgStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          dom.tgStatusLabel.textContent = state.goldOnlyTelegram ? 'TG: GOLD READY' : 'TG: ACTIVE';
+          dom.tgStatusLabel.className = 'text-emerald-300 font-semibold';
+        } else if (state.telegramEnabled) {
+          dom.tgStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          dom.tgStatusLabel.textContent = 'TG: SET TOKEN';
+          dom.tgStatusLabel.className = 'text-amber-300 font-semibold';
+        } else {
+          dom.tgStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+          dom.tgStatusLabel.textContent = 'TG: OFF';
+          dom.tgStatusLabel.className = 'text-slate-400 font-semibold';
+        }
+      }
+
+      function renderAll() {
+        const cfg = SYMBOL_CONFIG[state.symbol] || SYMBOL_CONFIG['OANDA:XAUUSD'];
+        const spreadOffset = cfg.spreadPts * cfg.ptValue;
+        const bid = state.price;
+        const ask = bid + spreadOffset;
+
+        dom.topBid.textContent = formatPrice(bid);
+        dom.topAsk.textContent = formatPrice(ask);
+        dom.topSpread.textContent = `${cfg.spreadPts} pts`;
+        dom.topSessionRange.textContent = `${formatPrice(state.sessionLow)} – ${formatPrice(state.sessionHigh)}`;
+        dom.contractSpecLabel.textContent = cfg.contractNote;
+
+        dom.chartHeaderTitle.textContent = `${cfg.label} · ${state.timeframe}`;
+        dom.chartRegimeBadge.textContent = cfg.regime;
+
+        const { shortTerm, longTerm, active } = computeDualSignals();
+        const riskModel = computeRiskAndLots(active);
+
+        const isShortActive = state.horizon === 'SHORT';
+        dom.horizonShortBtn.className = isShortActive
+          ? 'py-1.5 px-2.5 rounded-lg font-bold bg-amber-500 text-slate-950 transition cursor-pointer'
+          : 'py-1.5 px-2.5 rounded-lg font-semibold text-slate-300 hover:text-white transition cursor-pointer';
+        dom.horizonLongBtn.className = !isShortActive
+          ? 'py-1.5 px-2.5 rounded-lg font-bold bg-amber-500 text-slate-950 transition cursor-pointer'
+          : 'py-1.5 px-2.5 rounded-lg font-semibold text-slate-300 hover:text-white transition cursor-pointer';
+
+        dom.shortSummaryBox.className = isShortActive
+          ? 'bg-elevated/90 border border-amber-400/60 rounded-xl p-2.5'
+          : 'bg-void/70 border border-line rounded-xl p-2.5';
+        dom.longSummaryBox.className = !isShortActive
+          ? 'bg-elevated/90 border border-amber-400/60 rounded-xl p-2.5'
+          : 'bg-void/70 border border-line rounded-xl p-2.5';
+
+        dom.shortActionBadge.textContent = shortTerm.action;
+        dom.shortActionBadge.className = `font-bold ${
+          shortTerm.action === 'BUY' ? 'text-emerald-400' : shortTerm.action === 'SELL' ? 'text-rose-400' : 'text-amber-300'
+        }`;
+        dom.shortEntryPrice.textContent = `$${formatPrice(shortTerm.anchorPrice)}`;
+        dom.shortSlTpMini.textContent = `SL $${formatPrice(shortTerm.stopLoss)} · TP2 $${formatPrice(shortTerm.tp2)}`;
+
+        dom.longActionBadge.textContent = longTerm.action;
+        dom.longActionBadge.className = `font-bold ${
+          longTerm.action === 'BUY' ? 'text-emerald-400' : longTerm.action === 'SELL' ? 'text-rose-400' : 'text-amber-300'
+        }`;
+        dom.longEntryPrice.textContent = `$${formatPrice(longTerm.anchorPrice)}`;
+        dom.longSlTpMini.textContent = `SL $${formatPrice(longTerm.stopLoss)} · TP2 $${formatPrice(longTerm.tp2)}`;
+
+        if (state.toggles.sltp) {
+          dom.overlayLevelsBadge.classList.remove('hidden');
+          dom.overlayLevelsBadge.classList.add('sm:inline-flex');
+          dom.overlayLevelsBadge.textContent = `${active.horizon} SL $${formatPrice(active.stopLoss)} · TP2 $${formatPrice(active.tp2)}`;
+        } else {
+          dom.overlayLevelsBadge.classList.add('hidden');
+          dom.overlayLevelsBadge.classList.remove('sm:inline-flex');
+        }
+
+        dom.rsiReadout.textContent = state.rsi.toFixed(1);
+        const macdFormatted =
+          cfg.decimals >= 4
+            ? (state.macd >= 0 ? '+' : '') + state.macd.toFixed(5)
+            : (state.macd >= 0 ? '+' : '') + state.macd.toFixed(2);
+        dom.macdReadout.textContent = macdFormatted;
+        dom.macdReadout.className = `text-xs font-mono font-bold tabular-nums ${
+          state.macd >= 0 ? 'text-emerald-400' : 'text-rose-400'
+        }`;
+
+        drawRsiCanvas();
+        drawMacdCanvas();
+        renderMtfMatrix();
+
+        dom.engineTag.textContent = `15M + TOUCH · ${active.horizon}`;
+        dom.activeHorizonLabel.textContent = active.label;
+        dom.signalActionText.textContent = active.action;
+        dom.signalActionText.className = `text-2xl font-mono font-extrabold tracking-tight mt-0.5 ${
+          active.action === 'BUY'
+            ? 'text-emerald-400'
+            : active.action === 'SELL'
+            ? 'text-rose-400'
+            : 'text-amber-400'
+        }`;
+
+        dom.signalAtrRegime.textContent = `ATR (14): $${formatPrice(active.atr)} · ${active.regime}`;
+        dom.signalConfidence.textContent = `${active.confidence}%`;
+        dom.lastUploadMeta.textContent = state.lastUploadedAt
+          ? `Last Sent: ${state.lastUploadedAt}`
+          : '15m + Touch Active';
+
+        dom.levelEntryZone.textContent = `${formatPrice(active.entryLow)} – ${formatPrice(active.entryHigh)}`;
+        dom.levelStopLoss.textContent = `$${formatPrice(active.stopLoss)}`;
+        dom.levelTargets.textContent = `$${formatPrice(active.tp1)} / $${formatPrice(active.tp2)}`;
+        dom.levelRR.textContent = '1 : 2.50';
+
+        dom.scoringBreakdownList.innerHTML = active.breakdown
+          .map((item) => {
+            const pillClass =
+              item.tone === 'emerald'
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                : item.tone === 'amber'
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                : 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+
+            return `
+              <div class="flex items-center justify-between gap-2 bg-void/75 border border-line/80 rounded-xl px-3 py-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-mono font-semibold text-slate-100 truncate">${item.name}</div>
+                  <div class="text-[11px] font-mono text-slate-400 truncate">${item.detail}</div>
+                </div>
+                <span class="shrink-0 px-2 py-0.5 rounded-lg text-[11px] font-mono font-bold border tabular-nums ${pillClass}">
+                  ${item.score}
+                </span>
+              </div>
+            `;
+          })
+          .join('');
+
+        dom.invalidationList.innerHTML = active.invalidations
+          .map((cond) => `<li>${cond}</li>`)
+          .join('');
+
+        dom.calcRecommendedLots.textContent = `${riskModel.recommendedLots.toFixed(2)} lots`;
+        dom.calcRiskAmount.textContent = `$${riskModel.riskAmount.toFixed(2)}`;
+
+        const pnlPrefix = state.realizedPnl >= 0 ? '+$' : '-$';
+        dom.calcDailyPnl.textContent = `${pnlPrefix}${Math.abs(state.realizedPnl).toFixed(2)} / $${riskModel.maxDailyLoss.toFixed(2)}`;
+        dom.calcDailyPnl.className = `font-semibold ${
+          state.realizedPnl < 0 ? 'text-rose-400' : 'text-emerald-400'
+        }`;
+
+        if (riskModel.lossLimitReached) {
+          dom.guardrailStatusBadge.textContent = 'DAILY LOSS LIMIT REACHED';
+          dom.guardrailStatusBadge.className = 'text-rose-400 font-semibold';
+        } else if (riskModel.tradesLimitReached) {
+          dom.guardrailStatusBadge.textContent = `MAX TRADES (${riskModel.maxTrades}) REACHED`;
+          dom.guardrailStatusBadge.className = 'text-amber-300 font-semibold';
+        } else if (!riskModel.spreadOk) {
+          dom.guardrailStatusBadge.textContent = `SPREAD > ${riskModel.maxSpread} PTS`;
+          dom.guardrailStatusBadge.className = 'text-amber-300 font-semibold';
+        } else {
+          dom.guardrailStatusBadge.textContent = `WITHIN LIMITS (${state.executedTradesCount}/${riskModel.maxTrades} TRADES)`;
+          dom.guardrailStatusBadge.className = 'text-emerald-300 font-semibold';
+        }
+
+        updateTelegramBadge();
+        updateUploadCountdownText();
+        renderAlerts();
+      }
+
+      function setTimeframe(tf, tvInterval) {
+        state.timeframe = tf;
+        state.tvInterval = tvInterval;
+
+        dom.timeframeGroup.querySelectorAll('.tf-btn').forEach((btn) => {
+          const active = btn.dataset.tf === tf;
+          btn.className = active
+            ? 'tf-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-amber-500 text-slate-950 transition cursor-pointer'
+            : 'tf-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:text-white hover:bg-elevated transition cursor-pointer';
+        });
+
+        renderTradingViewWidget();
+        renderAll();
+      }
+
+      function setSymbol(newSymbol) {
+        const cfg = SYMBOL_CONFIG[newSymbol];
+        if (!cfg) return;
+
+        state.symbol = newSymbol;
+        state.price = cfg.basePrice;
+        state.sessionLow = cfg.sessionLow;
+        state.sessionHigh = cfg.sessionHigh;
+        state.rsi = cfg.rsi;
+        state.macd = cfg.macd;
+        state.lastTelegramSignature = '';
+        dom.paperTradeFeedback.classList.add('hidden');
+
+        renderTradingViewWidget();
+        renderAll();
+      }
+
+      function bindIndicatorToggles() {
+        const configs = [
+          { el: dom.toggleEma20, key: 'ema20', activeCls: 'ind-toggle flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-amber-400/40 bg-amber-500/15 text-amber-200 transition cursor-pointer' },
+          { el: dom.toggleEma50, key: 'ema50', activeCls: 'ind-toggle flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-sky-400/40 bg-sky-500/15 text-sky-200 transition cursor-pointer' },
+          { el: dom.toggleEma200, key: 'ema200', activeCls: 'ind-toggle flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-purple-400/40 bg-purple-500/15 text-purple-200 transition cursor-pointer' },
+          { el: dom.toggleSlTp, key: 'sltp', activeCls: 'ind-toggle flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 transition cursor-pointer' },
+        ];
+
+        const inactiveCls =
+          'ind-toggle flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-line bg-panel text-slate-400 opacity-65 hover:opacity-100 transition cursor-pointer';
+
+        configs.forEach(({ el, key, activeCls }) => {
+          el.addEventListener('click', () => {
+            state.toggles[key] = !state.toggles[key];
+            el.className = state.toggles[key] ? activeCls : inactiveCls;
+
+            if (key !== 'sltp') {
+              renderTradingViewWidget();
+            }
+            renderAll();
+          });
+        });
+      }
+
+      function handleExecutePaperTrade() {
+        const { active } = computeDualSignals();
+        const riskModel = computeRiskAndLots(active);
+        const cfg = SYMBOL_CONFIG[state.symbol] || SYMBOL_CONFIG['OANDA:XAUUSD'];
+
+        if (riskModel.lossLimitReached) {
+          dom.paperTradeFeedback.className =
+            'mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs font-mono text-rose-200';
+          dom.paperTradeFeedback.textContent = `Blocked by Guardrail: Daily loss limit ($${riskModel.maxDailyLoss.toFixed(2)}) reached.`;
+          dom.paperTradeFeedback.classList.remove('hidden');
+          return;
+        }
+
+        if (riskModel.tradesLimitReached) {
+          dom.paperTradeFeedback.className =
+            'mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-mono text-amber-200';
+          dom.paperTradeFeedback.textContent = `Blocked by Guardrail: Max daily trades (${riskModel.maxTrades}) reached.`;
+          dom.paperTradeFeedback.classList.remove('hidden');
+          return;
+        }
+
+        state.executedTradesCount += 1;
+        const side = active.action === 'WAIT' ? 'PAPER-PROBE (BUY/SELL)' : active.action;
+        const delta = Number(((Math.random() - 0.35) * riskModel.riskAmount * 0.45).toFixed(2));
+        state.realizedPnl = Number((state.realizedPnl + delta).toFixed(2));
+
+        const nowStr = new Date().toTimeString().slice(0, 8);
+        state.alerts.unshift({
+          time: nowStr,
+          text: `Paper fill [${active.horizon}]: ${side} ${riskModel.recommendedLots.toFixed(2)} lots ${cfg.label} @ $${formatPrice(active.anchorPrice)}`,
+        });
+
+        dom.paperTradeFeedback.className =
+          'mt-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs font-mono text-emerald-200';
+        dom.paperTradeFeedback.innerHTML = `
+          <div class="font-bold text-emerald-300 mb-1">PAPER ORDER FILLED (${active.horizon})</div>
+          <div>${cfg.label} · ${side} · ${riskModel.recommendedLots.toFixed(2)} lots @ $${formatPrice(active.anchorPrice)}</div>
+          <div class="text-slate-300 mt-0.5">SL $${formatPrice(active.stopLoss)} · TP1 $${formatPrice(active.tp1)} · TP2 $${formatPrice(active.tp2)}</div>
+        `;
+        dom.paperTradeFeedback.classList.remove('hidden');
+
+        renderAll();
+      }
+
+      function startSimulationLoop() {
+        // 1-second tick for clock, 15m countdown, and automatic 15m upload
+        setInterval(() => {
+          const now = new Date();
+          dom.feedClock.textContent = now.toTimeString().slice(0, 8);
+          updateUploadCountdownText();
+
+          if (state.autoUpload15m && Date.now() >= state.nextUploadAt) {
+            upload15mSignal('AUTO_15M');
+          }
+        }, 1000);
+
+        // 2-second market simulation tick + Touch Entry check
+        setInterval(async () => {
+          if (state.isPaused) return;
+
+          const cfg = SYMBOL_CONFIG[state.symbol] || SYMBOL_CONFIG['OANDA:XAUUSD'];
+          const step = cfg.ptValue * (Math.random() * 14 - 7);
+          state.price = Math.max(0.0001, state.price + step);
+          state.sessionLow = Math.min(state.sessionLow, state.price);
+          state.sessionHigh = Math.max(state.sessionHigh, state.price);
+
+          const rsiDelta = (Math.random() - 0.48) * 1.4;
+          state.rsi = Math.max(12, Math.min(88, Number((state.rsi + rsiDelta).toFixed(1))));
+          state.rsiHistory.push(state.rsi);
+          if (state.rsiHistory.length > 24) state.rsiHistory.shift();
+
+          const macdScale = cfg.decimals >= 4 ? 0.00012 : 0.14;
+          const macdDelta = (Math.random() - 0.48) * macdScale;
+          state.macd = Number((state.macd + macdDelta).toFixed(cfg.decimals >= 4 ? 5 : 2));
+          state.macdLineHistory.push(state.macd);
+          if (state.macdLineHistory.length > 20) state.macdLineHistory.shift();
+
+          const lastSig = state.macdSignalHistory[state.macdSignalHistory.length - 1] || 0;
+          const nextSig = Number((lastSig + (state.macd - lastSig) * 0.25).toFixed(cfg.decimals >= 4 ? 5 : 2));
+          state.macdSignalHistory.push(nextSig);
+          if (state.macdSignalHistory.length > 20) state.macdSignalHistory.shift();
+
+          // Check Touch Entry trigger
+          if (state.touchEntryEnabled && Date.now() - state.lastTouchSentAt >= TOUCH_COOLDOWN_MS) {
+            const { shortTerm, longTerm } = computeDualSignals();
+            const touchedLeg = findTouchedEntry(shortTerm, longTerm);
+            if (touchedLeg) {
+              state.lastTouchSentAt = Date.now();
+              const tgResult = await sendTelegramSignalMessage(null, false, `TOUCH_${touchedLeg.horizon}`);
+              if (tgResult.ok) {
+                const nowStr = new Date().toTimeString().slice(0, 8);
+                state.lastUploadedAt = nowStr;
+                state.alerts.unshift({
+                  time: nowStr,
+                  text: `TOUCH ENTRY (${cfg.label} ${touchedLeg.horizon} ${touchedLeg.action} @ $${formatPrice(state.price)}) · ${tgResult.status}`,
+                });
+              }
+            }
+          }
+
+          renderAll();
+        }, 2000);
+      }
+
+      // Event listeners
+      dom.symbolSelect.addEventListener('change', (e) => setSymbol(e.target.value));
+
+      dom.timeframeGroup.querySelectorAll('.tf-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setTimeframe(btn.dataset.tf, btn.dataset.tv));
+      });
+
+      dom.horizonShortBtn.addEventListener('click', () => {
+        state.horizon = 'SHORT';
+        renderAll();
+      });
+
+      dom.horizonLongBtn.addEventListener('click', () => {
+        state.horizon = 'LONG';
+        renderAll();
+      });
+
+      dom.autoUpload15mToggle.addEventListener('change', (e) => {
+        state.autoUpload15m = e.target.checked;
+        if (state.autoUpload15m) state.nextUploadAt = Date.now() + UPLOAD_INTERVAL_MS;
+        renderAll();
+      });
+
+      dom.touchEntryToggle.addEventListener('change', (e) => {
+        state.touchEntryEnabled = e.target.checked;
+        renderAll();
+      });
+
+      dom.telegramEnabledToggle.addEventListener('change', (e) => {
+        state.telegramEnabled = e.target.checked;
+        renderAll();
+      });
+
+      dom.goldOnlyTelegramToggle.addEventListener('change', (e) => {
+        state.goldOnlyTelegram = e.target.checked;
+        renderAll();
+      });
+
+      dom.telegramTokenInput.addEventListener('input', updateTelegramBadge);
+      dom.telegramChatIdInput.addEventListener('input', updateTelegramBadge);
+
+      dom.testTelegramBtn.addEventListener('click', async () => {
+        const res = await sendTelegramSignalMessage(
+          `✅ *XAU/USD Terminal Test*\nBot connected to Chat \`1031129158\` (15m + Touch Entry ready).`,
+          true,
+          'TEST'
+        );
+        const nowStr = new Date().toTimeString().slice(0, 8);
+        state.alerts.unshift({ time: nowStr, text: `Telegram Test: ${res.status}` });
+        dom.paperTradeFeedback.className =
+          'mt-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs font-mono text-emerald-200';
+        dom.paperTradeFeedback.textContent = `Telegram Test Result: ${res.status}`;
+        dom.paperTradeFeedback.classList.remove('hidden');
+        renderAll();
+      });
+
+      dom.manualUpload15mBtn.addEventListener('click', () => upload15mSignal('MANUAL'));
+      dom.engineUpload15mBtn.addEventListener('click', () => upload15mSignal('MANUAL'));
+
+      dom.pauseFeedBtn.addEventListener('click', () => {
+        state.isPaused = !state.isPaused;
+        if (state.isPaused) {
+          dom.pauseFeedBtn.textContent = 'Resume Feed';
+          dom.pauseFeedBtn.className =
+            'px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500 text-slate-950 border border-amber-400 transition cursor-pointer';
+          dom.feedDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          dom.feedLabel.textContent = 'FEED_PAUSED';
+          dom.feedLabel.className = 'text-amber-300 font-semibold';
+        } else {
+          dom.pauseFeedBtn.textContent = 'Pause Feed';
+          dom.pauseFeedBtn.className =
+            'px-3 py-1.5 rounded-xl text-xs font-medium bg-elevated hover:bg-slate-700/70 text-slate-200 border border-line transition cursor-pointer';
+          dom.feedDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+          dom.feedLabel.textContent = 'SIMULATED_INSTITUTIONAL';
+          dom.feedLabel.className = 'text-emerald-300 font-semibold';
+        }
+      });
+
+      dom.alertsToggleBtn.addEventListener('click', () => {
+        state.alertsOpen = !state.alertsOpen;
+        dom.alertsDrawer.classList.toggle('hidden', !state.alertsOpen);
+      });
+
+      dom.executePaperTradeBtn.addEventListener('click', handleExecutePaperTrade);
+
+      [
+        dom.inputBalance,
+        dom.inputRiskPct,
+        dom.inputMaxDailyLoss,
+        dom.inputMaxSpread,
+        dom.inputMaxTrades,
+      ].forEach((input) => {
+        input.addEventListener('input', renderAll);
+      });
+
+      window.addEventListener('resize', () => {
+        drawRsiCanvas();
+        drawMacdCanvas();
+      });
+
+      // Boot
+      bindIndicatorToggles();
+      renderTradingViewWidget();
+      renderAll();
+      startSimulationLoop();
+    })();
+  </script>
+</body>
+</html>
